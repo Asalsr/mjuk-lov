@@ -21,14 +21,17 @@ name: Supabase keep-alive
 #
 # GitHub disables scheduled workflows after 60 days with no repository
 # activity (warning email "will be disabled soon", first seen 2026-11-29).
-# The "Renew schedule" step below calls the enable-workflow API on itself each
-# run, which resets that 60-day clock without needing commits. If it ever
-# stops working, any push to main or the "Enable workflow" button on the
-# Actions tab also resets it.
+# The "Renew schedule" step below calls the enable-workflow API on itself once
+# a month (and on manual runs), which resets that 60-day clock without needing
+# commits. Monthly, not every 60 days: cron cannot express "every 60 days", and
+# "every other month" is up to 62 days, past the cutoff; monthly also leaves a
+# spare attempt if one run fails. If it ever stops working, any push to master
+# or the "Enable workflow" button on the Actions tab also resets the clock.
 
 on:
   schedule:
     - cron: "17 */6 * * *" # every 6 hours (off the hour: GitHub delays :00 runs)
+    - cron: "41 3 1 * *" # monthly renewal of the schedule itself (see above)
   workflow_dispatch: {} # allow manual runs from the Actions tab
 
 permissions:
@@ -39,6 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Renew schedule (prevent 60-day inactivity disable)
+        # Monthly run or manual run only; the 6-hourly runs skip this.
+        if: github.event.schedule == '41 3 1 * *' || github.event_name == 'workflow_dispatch'
         # Non-fatal: a failure here must not hide the result of the real ping.
         continue-on-error: true
         env:
