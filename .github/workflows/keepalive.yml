@@ -19,18 +19,32 @@ name: Supabase keep-alive
 # Settings → Secrets and variables → Actions. A secret always wins over the
 # default below. A publishable key (sb_publishable_...) works there too.
 #
-# Note: GitHub disables scheduled workflows in a repo with no commits for 60
-# days. Any normal push re-enables it; you can also run it manually below.
+# GitHub disables scheduled workflows after 60 days with no repository
+# activity (warning email "will be disabled soon", first seen 2026-11-29).
+# The "Renew schedule" step below calls the enable-workflow API on itself each
+# run, which resets that 60-day clock without needing commits. If it ever
+# stops working, any push to main or the "Enable workflow" button on the
+# Actions tab also resets it.
 
 on:
   schedule:
     - cron: "17 */6 * * *" # every 6 hours (off the hour: GitHub delays :00 runs)
   workflow_dispatch: {} # allow manual runs from the Actions tab
 
+permissions:
+  actions: write # only for the "Renew schedule" step (enable-workflow API)
+
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      - name: Renew schedule (prevent 60-day inactivity disable)
+        # Non-fatal: a failure here must not hide the result of the real ping.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"
+
       - name: Ping Supabase keepalive RPC
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://ahmnjnpjhxlbevfhwwpw.supabase.co' }}
